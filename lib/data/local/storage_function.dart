@@ -3,21 +3,38 @@ import 'dart:core';
 import 'package:back_office_tribuneo_v2/data/local/storage_model.dart';
 import 'package:back_office_tribuneo_v2/data/local/storage_service.dart';
 import 'package:back_office_tribuneo_v2/domain/models/network_model.dart';
+import 'package:flutter/foundation.dart';
 
 class StorageFunction {
   static const String _lastViewedKey = 'box_last_viewed_1';
   static const String _assistantHiddenKey = 'assistant_hidden';
   static const String _assistantOpenedOnceKey = 'assistant_opened_once';
 
-  Future<void> saveNetwork(Map<String, dynamic> network) async {
+  static final ValueNotifier<int> _sessionEpoch = ValueNotifier(0);
+  static ValueListenable<int> get sessionEpoch => _sessionEpoch;
+  static int _sessionWrites = 0;
+  static bool get sessionChanging => _sessionWrites != 0;
+
+  Future<void> _updateSession(AsyncCallback update) async {
+    _sessionWrites++;
+    _sessionEpoch.value++;
+    try {
+      await update();
+    } finally {
+      _sessionWrites--;
+      _sessionEpoch.value++;
+    }
+  }
+
+  Future<void> saveNetwork(Map<String, dynamic> network) => _updateSession(() async {
     final networkJson = jsonEncode(network);
     final item = StorageItem('network', networkJson);
     await _storage.writeSecureData(item);
-  }
+  });
 
   final StorageService _storage = StorageService();
 
-  Future<void> clearUser() async {
+  Future<void> clearUser() => _updateSession(() async {
     await _storage.deleteSecureDataFromKey('firstname');
     await _storage.deleteSecureDataFromKey('user_id');
     await _storage.deleteSecureDataFromKey('role');
@@ -32,7 +49,7 @@ class StorageFunction {
     await _storage.deleteSecureDataFromKey('jwt_exp');
     await _storage.deleteSecureDataFromKey('username');
     await _storage.deleteSecureDataFromKey('box_last_viewed_1');
-  }
+  });
 
   Future<void> saveJwtExp(int expTimestamp) async {
     await _storage.writeSecureData(StorageItem('jwt_exp', expTimestamp.toString()));
@@ -46,7 +63,7 @@ class StorageFunction {
     }
   }
 
-  Future<void> saveUser(Map<String, dynamic> jsonResponse) async {
+  Future<void> saveUser(Map<String, dynamic> jsonResponse) => _updateSession(() async {
     final items = [
       StorageItem('user_id', jsonResponse['id'].toString()),
       StorageItem('mobile', jsonResponse['mobile'] ?? ''),
@@ -78,9 +95,9 @@ class StorageFunction {
     for (final item in items) {
       await _storage.writeSecureData(item);
     }
-  }
+  });
 
-  Future<void> saveUserIdNetwork(String idNetwork) async {
+  Future<void> saveUserIdNetwork(String idNetwork) => _updateSession(() async {
     final items = [
       StorageItem('user_id_network', idNetwork),
       StorageItem('id_network', idNetwork),
@@ -89,7 +106,7 @@ class StorageFunction {
     for (final item in items) {
       await _storage.writeSecureData(item);
     }
-  }
+  });
 
   Future<void> saveNotification(int id) async {
     String? stringOfItems = await _storage.readSecureData('notifications');

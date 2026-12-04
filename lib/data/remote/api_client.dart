@@ -100,8 +100,17 @@ class ApiClient {
     return null;
   }
 
+  bool _scopeCurrent(RequestOptions options) {
+    final guard = options.extra['_scopeCurrent'];
+    return guard is! bool Function() || guard();
+  }
+
+  DioException _staleScope(RequestOptions options) => DioException(
+      requestOptions: options, type: DioExceptionType.cancel);
+
   // Vérifie si jwt_exp est stocké et proche de l'expiration (< 60s) → refresh proactif
   Future<void> _onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+    if (!_scopeCurrent(options)) return handler.reject(_staleScope(options));
     if (_isAuthPath(options.path) || options.extra['_isRetry'] == true) {
       return handler.next(options);
     }
@@ -120,6 +129,7 @@ class ApiClient {
         if (remaining < 60 && !recentlyRefreshed) {
           if (kDebugMode) print('[Auth] Token expire dans ${remaining}s — refresh proactif');
           final result = await _refreshToken();
+          if (!_scopeCurrent(options)) return handler.reject(_staleScope(options));
           if (result == _RefreshResult.expired) {
             await _handleSessionExpired();
             return handler.reject(DioException(
@@ -137,6 +147,7 @@ class ApiClient {
     // Horodate le départ réel de la requête : c'est ce qui permet, sur un 401,
     // de distinguer « partie avec un cookie devenu périmé » (→ refresh + retry)
     // de « partie après un refresh réussi et refusée quand même » (→ 401 légitime).
+    if (!_scopeCurrent(options)) return handler.reject(_staleScope(options));
     options.extra['_issuedAt'] = DateTime.now();
 
     return handler.next(options);
@@ -151,6 +162,9 @@ class ApiClient {
   /// Traque aussi les réponses réussies de auth/token pour mettre à jour
   /// _lastRefreshTime.
   Future<void> _onResponse(Response response, ResponseInterceptorHandler handler) async {
+    if (!_scopeCurrent(response.requestOptions)) {
+      return handler.reject(_staleScope(response.requestOptions));
+    }
     if (_isAuthPath(response.requestOptions.path) && response.statusCode == 200) {
       _lastRefreshTime = DateTime.now();
     }
@@ -181,6 +195,10 @@ class ApiClient {
     } else if (kDebugMode) {
       print('[Auth] 401 sur ${response.requestOptions.path} — cookie déjà '
           'renouvelé depuis, retry direct');
+    }
+
+    if (!_scopeCurrent(response.requestOptions)) {
+      return handler.reject(_staleScope(response.requestOptions));
     }
 
     if (result == _RefreshResult.success) {
@@ -380,6 +398,7 @@ class ApiClient {
     String? overrideTenant,
     Map<String, String>? headers,
     Duration? receiveTimeout,
+    bool Function()? scopeCurrent,
   }) async {
     await _ensureInitialized();
 
@@ -393,6 +412,7 @@ class ApiClient {
         data: data,
         queryParameters: queryParams,
         options: Options(
+          extra: scopeCurrent == null ? null : {'_scopeCurrent': scopeCurrent},
           headers: customHeaders.isNotEmpty ? customHeaders : null,
           responseType:
               bytesType == true ? ResponseType.bytes : ResponseType.json,
@@ -435,6 +455,7 @@ class ApiClient {
     int? id,
     bool? bytesType,
     String? overrideTenant,
+    bool Function()? scopeCurrent,
   }) async {
     await _ensureInitialized();
 
@@ -448,6 +469,7 @@ class ApiClient {
         path,
         queryParameters: queryParams,
         options: Options(
+          extra: scopeCurrent == null ? null : {'_scopeCurrent': scopeCurrent},
           headers: customHeaders.isNotEmpty ? customHeaders : null,
           responseType:
               bytesType == true ? ResponseType.bytes : ResponseType.json,

@@ -27,6 +27,8 @@ class ScreenOpenRequests extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clear() => _pending = null;
+
   /// Retire et retourne la demande en attente si son écran est dans [screens].
   ScreenOpenRequest? take(Set<String> screens) {
     final ScreenOpenRequest? pending = _pending;

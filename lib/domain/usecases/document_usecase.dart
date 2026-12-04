@@ -17,8 +17,9 @@ class DocumentUseCase {
     );
   }
 
-  Future<Map<String, dynamic>?> downloadFileInvoice(int id) async {
-    return await documentRepository.downloadFileInvoice(id);
+  Future<Map<String, dynamic>?> downloadFileInvoice(int id,
+      {String? tenant, bool Function()? isCurrent}) async {
+    return await documentRepository.downloadFileInvoice(id, tenant: tenant, isCurrent: isCurrent);
   }
 
   Future downloadFileFees(String transactionNumber) async {

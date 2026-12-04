@@ -251,11 +251,13 @@ class MySinglePageState extends State<MySinglePage> {
   /// l'écran courant a refusé de le quitter. [fromHistory] : retour
   /// navigateur, le menu quitté n'est pas ajouté à l'historique.
   Future<bool> callBackMenu(int indexContent,
-      {bool fromHistory = false}) async {
+      {bool fromHistory = false,
+      ScreenOpenRequest? openRequest,
+      bool Function()? scopeCurrent}) async {
     final String target = menuItems[indexContent]!['name'];
     final Future<bool> Function()? guard = _leaveGuard;
     if (guard != null && target != selectedMenu) {
-      if (!await guard() || !mounted) return false;
+      if (!await guard() || !mounted || scopeCurrent?.call() == false) return false;
       _leaveGuard = null;
     }
     if (!fromHistory && target != selectedMenu) {
@@ -270,6 +272,7 @@ class MySinglePageState extends State<MySinglePage> {
     }
     _storageFunction
         .saveLastViewedMenu(menuItems[indexContent]!['name'].toString());
+    if (openRequest != null) _openRequests.request(openRequest);
     setState(() {
       selectedMenu = menuItems[indexContent]!['name'];
       content = menuItems[indexContent]!['content'];
@@ -313,21 +316,17 @@ class MySinglePageState extends State<MySinglePage> {
     Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
-  /// Assistant : son état vit avec la page, il survit donc au changement
-  /// d'écran et disparaît à la déconnexion (conversation effacée).
-  late final AssistantController _assistant = AssistantController()
-    ..onNavigate = _openAssistantLink
-    ..onDownloadDocument = _downloadAssistantDocument
-    ..onOpenUrl = openExternalUrl;
+  AssistantController? _assistant;
+  int _assistantEpoch = 0;
   final ScreenOpenRequests _openRequests = ScreenOpenRequests();
 
   /// Conversation Néo contextuelle (comparaison de l'import de commerçants)
   /// affichée dans le bouton flottant.
-  final AssistantDockedPanel _dockedAssistant = AssistantDockedPanel();
+  AssistantDockedPanel _dockedAssistant = AssistantDockedPanel();
 
   /// Deep-link de l'assistant : affiche le menu cible et lui transmet la
   /// demande d'ouverture (élément, onglet) s'il y en a une.
-  void _openAssistantLink(AssistantLinkBlock link) {
+  void _openAssistantLink(AssistantLinkBlock link, int epoch) {
     final AssistantDeepLink? target = AssistantDeepLink.fromLink(link);
     if (target == null) return;
     final int? index = menuItems.entries
@@ -335,13 +334,50 @@ class MySinglePageState extends State<MySinglePage> {
         .firstOrNull
         ?.key;
     if (index == null) return;
-    if (target.request != null) _openRequests.request(target.request!);
-    callBackMenu(index);
+    callBackMenu(index,
+        openRequest: target.request, scopeCurrent: () => _isAssistantScope(epoch));
   }
 
-  void _downloadAssistantDocument(AssistantDocumentBlock document) {
-    downloadOrderInvoice(context, document.idOrder,
-        fallbackName: 'Facture_${document.idOrder}');
+  void _refreshAssistantScope() {
+    final epoch = ++_assistantEpoch;
+    final previous = _assistant;
+    _assistant = null;
+    previous?.dispose();
+    _openRequests.clear();
+    _dockedAssistant.dismiss();
+    _dockedAssistant.dispose();
+    _dockedAssistant = AssistantDockedPanel();
+    setState(() {});
+    if (!StorageFunction.sessionChanging) _loadAssistant(epoch);
+  }
+
+  bool _isAssistantScope(int epoch) =>
+      mounted && _assistantEpoch == epoch && !StorageFunction.sessionChanging;
+
+  Future<void> _loadAssistant(int epoch) async {
+    final tenant = AssistantRepository.gatewayReady
+        ? await ApiAssistantRepository().availableTenant()
+        : null;
+    if (!_isAssistantScope(epoch) ||
+        (tenant == null && (AssistantRepository.gatewayReady || !AssistantRepository.demoEnabled))) return;
+    final assistant = AssistantController(
+        repository: AssistantRepository(expectedTenant: tenant))
+      ..onNavigate = (link) {
+        if (_isAssistantScope(epoch)) _openAssistantLink(link, epoch);
+      }
+      ..onDownloadDocument = (document) {
+        if (tenant == null || !_isAssistantScope(epoch)) return;
+        downloadOrderInvoice(context, document.idOrder,
+            fallbackName: 'Facture_${document.idOrder}',
+            tenant: tenant,
+            isCurrent: () => _isAssistantScope(epoch),
+            dismissOn: StorageFunction.sessionEpoch);
+      }
+      ..onOpenUrl = (url) {
+        if (_isAssistantScope(epoch)) openExternalUrl(url);
+      };
+    setState(() => _assistant = assistant);
+    await assistant.load();
   }
 
   @override
@@ -349,12 +385,18 @@ class MySinglePageState extends State<MySinglePage> {
     super.initState();
     dataRecovery();
     checkForNewRefunds();
-    _assistant.load();
+    if (AssistantRepository.visible) {
+      StorageFunction.sessionEpoch.addListener(_refreshAssistantScope);
+      _loadAssistant(_assistantEpoch);
+    }
   }
 
   @override
   void dispose() {
-    _assistant.dispose();
+    if (AssistantRepository.visible) {
+      StorageFunction.sessionEpoch.removeListener(_refreshAssistantScope);
+    }
+    _assistant?.dispose();
     _openRequests.dispose();
     _dockedAssistant.dispose();
     super.dispose();
@@ -365,19 +407,21 @@ class MySinglePageState extends State<MySinglePage> {
   Widget build(BuildContext context) {
     SizeConfig().init(context);
 
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider<AssistantController>.value(value: _assistant),
-        ChangeNotifierProvider<ScreenOpenRequests>.value(value: _openRequests),
-      ],
-      child: AssistantRepository.visible
-          ? AssistantDockedScope(
-              docked: _dockedAssistant, child: _buildScaffold(context))
-          : _buildScaffold(context),
+    final assistant = _assistant;
+    final scaffold = _buildScaffold(context, showAssistant: assistant != null);
+    return ChangeNotifierProvider<ScreenOpenRequests>.value(
+      value: _openRequests,
+      child: assistant == null
+          ? scaffold
+          : ChangeNotifierProvider<AssistantController>.value(
+              key: ValueKey(_assistantEpoch),
+              value: assistant,
+              child: AssistantDockedScope(docked: _dockedAssistant, child: scaffold),
+            ),
     );
   }
 
-  Widget _buildScaffold(BuildContext context) {
+  Widget _buildScaffold(BuildContext context, {required bool showAssistant}) {
     final bool desktop = Responsive.isDesktop(context);
     // Retour navigateur : tant qu'il reste un menu précédent, on y revient ;
     // historique vide, le retour quitte le back-office comme avant.
@@ -386,11 +430,11 @@ class MySinglePageState extends State<MySinglePage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _goBack();
       },
-      child: _scaffold(context, desktop),
+      child: _scaffold(context, desktop, showAssistant: showAssistant),
     );
   }
 
-  Widget _scaffold(BuildContext context, bool desktop) {
+  Widget _scaffold(BuildContext context, bool desktop, {required bool showAssistant}) {
     return Scaffold(
       key: _drawerKey,
       drawer: desktop ? null : Drawer(width: kSidebarWidth, child: _buildMenu()),
@@ -408,8 +452,8 @@ class MySinglePageState extends State<MySinglePage> {
             ),
       body: Stack(
         children: [
-          _buildContent(context, desktop),
-          if (AssistantRepository.visible)
+          KeyedSubtree(key: ValueKey(_assistantEpoch), child: _buildContent(context, desktop)),
+          if (showAssistant)
             Positioned.fill(child: AssistantOverlay(docked: _dockedAssistant)),
         ],
       ),

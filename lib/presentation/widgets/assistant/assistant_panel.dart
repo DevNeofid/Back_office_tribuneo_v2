@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -55,9 +57,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
   bool _stickToBottom = true;
   int _lastItemCount = -1;
   bool _wasPending = false;
+  DialogRoute<bool>? _confirmation;
 
   @override
   void dispose() {
+    final confirmation = _confirmation;
+    if (confirmation != null) {
+      scheduleMicrotask(() {
+        final navigator = confirmation.navigator;
+        if (navigator != null && navigator.mounted && confirmation.isActive) {
+          navigator.removeRoute(confirmation);
+        }
+      });
+    }
     _scroll.dispose();
     _panelFocus.dispose();
     _inputFocus.dispose();
@@ -87,8 +99,11 @@ class _AssistantPanelState extends State<AssistantPanel> {
   Future<bool> _confirmClear() async {
     final AssistantController controller = context.read<AssistantController>();
     if (!controller.hasConversation) return true;
-    final bool? confirmed = await showDialog<bool>(
+    if (_confirmation != null) return false;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final confirmation = DialogRoute<bool>(
       context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       builder: (BuildContext context) {
         return ArcDialog(
           icon: Icons.delete_outline_rounded,
@@ -110,6 +125,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
         );
       },
     );
+    _confirmation = confirmation;
+    final confirmed = await navigator.push(confirmation);
+    _confirmation = null;
     return confirmed == true && mounted;
   }
 

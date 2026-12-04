@@ -20,6 +20,10 @@ class AssistantDockedPanel extends ChangeNotifier {
   /// [onDismissed] : appelé si le panneau est fermé par un autre que son
   /// propriétaire (remplacé par un autre panneau ancré).
   Object show(Widget panel, {VoidCallback? onDismissed}) {
+    if (_disposed) {
+      onDismissed?.call();
+      return Object();
+    }
     final _DockedEntry? previous = _entry;
     final _DockedEntry entry = _DockedEntry(panel, onDismissed);
     _entry = entry;
@@ -32,6 +36,14 @@ class AssistantDockedPanel extends ChangeNotifier {
   void close(Object token) {
     if (!identical(_entry, token)) return;
     _entry = null;
+    _notify();
+  }
+
+  void dismiss() {
+    final entry = _entry;
+    if (entry == null) return;
+    _entry = null;
+    entry.onDismissed?.call();
     _notify();
   }
 

@@ -86,12 +86,13 @@ class DocumentRepository extends BaseRepository {
     return PaginatedResult<InvoiceModel>(items: invoices, total: total);
   }
 
-  Future<Map<String, dynamic>?> downloadFileInvoice(int id) async {
-    String tenant = await getTenantForCurrentNetwork();
+  Future<Map<String, dynamic>?> downloadFileInvoice(int id,
+      {String? tenant, bool Function()? isCurrent}) async {
+    tenant ??= await getTenantForCurrentNetwork();
     try {
       dynamic response = await _remoteData.post(
           'accounting/invoice/order', '{"id_order": $id, "justDownload": 1}',
-          overrideTenant: tenant, bytesType: true);
+          overrideTenant: tenant, bytesType: true, scopeCurrent: isCurrent);
       if (response.statusCode == 200) {
         final contentDisposition =
             response.headers.value('content-disposition');
