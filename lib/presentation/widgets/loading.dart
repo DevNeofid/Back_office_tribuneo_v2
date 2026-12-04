@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:back_office_tribuneo_v2/presentation/widgets/tribuneo_loader.dart';
 import 'package:flutter/material.dart';
 
@@ -9,18 +11,28 @@ class LoadingDialog extends StatelessWidget {
   /// Affiche le dialogue (non refermable) pendant [task], puis le ferme, que
   /// la tâche réussisse ou non.
   static Future<T> run<T>(
-      BuildContext context, String loadingText, Future<T> Function() task) async {
+      BuildContext context, String loadingText, Future<T> Function() task,
+      {Listenable? dismissOn}) async {
     final NavigatorState navigator = Navigator.of(context, rootNavigator: true);
-    showDialog<void>(
+    final route = DialogRoute<void>(
       context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierDismissible: false,
       builder: (_) => PopScope(
           canPop: false, child: LoadingDialog(loadingText: loadingText)),
     );
+    unawaited(navigator.push(route));
+    void dismiss() {
+      if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+    }
+
+    void dismissLater() => scheduleMicrotask(dismiss);
+    dismissOn?.addListener(dismissLater);
     try {
       return await task();
     } finally {
-      navigator.pop();
+      dismissOn?.removeListener(dismissLater);
+      dismiss();
     }
   }
 

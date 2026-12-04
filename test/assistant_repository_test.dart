@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:back_office_tribuneo_v2/domain/errors/assistant_exception.dart';
@@ -37,9 +39,10 @@ void main() {
     expect(await repository.createSession(), session);
   });
 
-  test('Un autre réseau est refusé avant toute requête', () async {
+  test('Un autre réseau que celui de la conversation est refusé', () async {
     int calls = 0;
     final repository = ApiAssistantRepository(
+      expectedTenant: 'tribuneo_cci04',
       tenantResolver: () async => 'tribuneo_autre_test',
       post: (path, body, tenant, timeout) async {
         calls++;
@@ -51,6 +54,52 @@ void main() {
     await expectLater(
         repository.createSession(), throwsA(isA<AssistantException>()));
     expect(calls, 0);
+  });
+
+  test('Une réponse de VDPC arrivée après le passage à UDACAC est rejetée', () async {
+    String tenant = 'tribuneo_vdpc';
+    final sent = Completer<void>();
+    final upstream = Completer<Response>();
+    final repository = ApiAssistantRepository(
+      expectedTenant: tenant,
+      tenantResolver: () async => tenant,
+      post: (path, body, tenant, timeout) {
+        expect(tenant, 'tribuneo_vdpc');
+        sent.complete();
+        return upstream.future;
+      },
+    );
+    final reply = repository.sendMessage(session, 'Mes commandes');
+    final rejected = expectLater(reply, throwsA(isA<AssistantException>()
+        .having((error) => error.kind, 'kind', AssistantErrorKind.contextStale)));
+    await sent.future;
+    tenant = 'tribuneo_udacac';
+    upstream.complete(response(200, {
+      'data': {'reply': {'text': 'SENTINELLE VDPC', 'blocks': []}}
+    }));
+    await rejected;
+  });
+
+  test('Une création en erreur de VDPC est ignorée après le passage à UDACAC', () async {
+    String tenant = 'tribuneo_vdpc';
+    final sent = Completer<void>();
+    final upstream = Completer<Response>();
+    final repository = ApiAssistantRepository(
+      expectedTenant: tenant,
+      tenantResolver: () async => tenant,
+      post: (path, body, tenant, timeout) {
+        sent.complete();
+        return upstream.future;
+      },
+    );
+    final rejected = expectLater(repository.createSession(),
+        throwsA(isA<AssistantException>()
+            .having((error) => error.kind, 'kind', AssistantErrorKind.contextStale)));
+    await sent.future;
+    tenant = 'tribuneo_udacac';
+    upstream.completeError(DioException(
+        requestOptions: RequestOptions(path: 'chat/sessions')));
+    await rejected;
   });
 
   test('Un identifiant de session serveur mal formé est refusé', () async {

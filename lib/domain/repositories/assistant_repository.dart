@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:back_office_tribuneo_v2/domain/errors/assistant_exception.dart';
+import 'package:back_office_tribuneo_v2/data/local/storage_function.dart';
 import 'package:back_office_tribuneo_v2/domain/models/assistant_model.dart';
 import 'package:back_office_tribuneo_v2/domain/repositories/_base_repository.dart';
 import 'package:back_office_tribuneo_v2/domain/repositories/fake_assistant_repository.dart';
@@ -20,8 +21,8 @@ abstract class AssistantRepository {
       kDebugMode && bool.fromEnvironment('NEO_CHAT_DEMO', defaultValue: false);
   static const bool visible = gatewayReady || demoEnabled;
 
-  factory AssistantRepository() => gatewayReady
-      ? ApiAssistantRepository()
+  factory AssistantRepository({String? expectedTenant}) => gatewayReady
+      ? ApiAssistantRepository(expectedTenant: expectedTenant)
       : demoEnabled
           ? FakeAssistantRepository()
           : DisabledAssistantRepository();
@@ -55,13 +56,15 @@ class ApiAssistantRepository extends BaseRepository
     Future<String> Function()? tenantResolver,
     Future<Response> Function(String, dynamic, String, Duration?)? post,
   })  : _tenantResolver = tenantResolver,
-        _postOverride = post;
+        _postOverride = post,
+        _sessionEpoch = StorageFunction.sessionEpoch.value;
 
   final ChatContextReference? enrichmentContext;
   final String? expectedTenant;
   final Future<String> Function()? _tenantResolver;
   final Future<Response> Function(String, dynamic, String, Duration?)?
       _postOverride;
+  final int _sessionEpoch;
   String? _requestKey;
   String? _requestId;
 
@@ -75,6 +78,38 @@ class ApiAssistantRepository extends BaseRepository
     'ASSISTANT_QUOTA_EXCEEDED',
     'CHAT_QUOTA_EXCEEDED',
   };
+
+  bool get _scopeCurrent =>
+      !StorageFunction.sessionChanging &&
+      _sessionEpoch == StorageFunction.sessionEpoch.value;
+
+  Future<String> _resolveTenant() =>
+      _tenantResolver?.call() ?? getTenantForCurrentNetwork();
+
+  Future<bool> _tenantIsCurrent(String tenant) async {
+    if (!_scopeCurrent) return false;
+    try {
+      return await _resolveTenant() == tenant && _scopeCurrent;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> availableTenant() async {
+    try {
+      if (!_scopeCurrent) return null;
+      final tenant = await _resolveTenant();
+      if (!_scopeCurrent) return null;
+      final response = await apiClient.get('chat/capabilities',
+          overrideTenant: tenant, scopeCurrent: () => _scopeCurrent);
+      final Object? data = response.data is Map ? response.data['data'] : null;
+      if (!await _tenantIsCurrent(tenant) || response.statusCode != 200 ||
+          data is! Map || data['enabled'] != true) return null;
+      return tenant;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<String> createSession() async {
@@ -123,27 +158,32 @@ class ApiAssistantRepository extends BaseRepository
   Future<Response> _post(String path, dynamic body,
       {Duration? receiveTimeout}) async {
     final Response response;
+    String? tenant;
     try {
-      final String tenant =
-          await (_tenantResolver?.call() ?? getTenantForCurrentNetwork());
-      if (tenant != 'tribuneo_cci04' ||
-          (expectedTenant != null && tenant != expectedTenant)) {
-        throw const AssistantException(AssistantErrorKind.unavailable);
+      tenant = await _resolveTenant();
+      if (!_scopeCurrent || (expectedTenant != null && tenant != expectedTenant)) {
+        throw const AssistantException(AssistantErrorKind.contextStale);
       }
       response = _postOverride != null
           ? await _postOverride!(path, body, tenant, receiveTimeout)
           : await apiClient.post(path, body,
-              overrideTenant: tenant, receiveTimeout: receiveTimeout);
+              overrideTenant: tenant, receiveTimeout: receiveTimeout,
+              scopeCurrent: () => _scopeCurrent);
+      if (!await _tenantIsCurrent(tenant)) {
+        throw const AssistantException(AssistantErrorKind.contextStale);
+      }
     } on AssistantException {
       rethrow;
     } on DioException catch (e) {
+      if (!_scopeCurrent || (tenant != null && !await _tenantIsCurrent(tenant))) {
+        throw const AssistantException(AssistantErrorKind.contextStale);
+      }
       throw AssistantException(_kindForDioException(e));
-    } catch (e) {
+    } catch (_) {
+      if (!_scopeCurrent || (tenant != null && !await _tenantIsCurrent(tenant))) {
+        throw const AssistantException(AssistantErrorKind.contextStale);
+      }
       throw const AssistantException(AssistantErrorKind.other);
-    }
-    if (expectedTenant != null &&
-        await (_tenantResolver?.call() ?? getTenantForCurrentNetwork()) != expectedTenant) {
-      throw const AssistantException(AssistantErrorKind.contextStale);
     }
     final int status = response.statusCode ?? 0;
     if (status == 200 || status == 201) return response;

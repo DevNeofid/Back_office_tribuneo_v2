@@ -14,6 +14,7 @@ import 'package:back_office_tribuneo_v2/presentation/widgets/assistant/assistant
 import 'package:back_office_tribuneo_v2/presentation/widgets/assistant/assistant_deep_link.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/assistant/assistant_overlay.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/assistant/tribuneo_mascot.dart';
+import 'package:back_office_tribuneo_v2/presentation/widgets/loading.dart';
 
 class _MemoryPreferences implements AssistantPreferences {
   bool hidden;
@@ -115,6 +116,38 @@ Future<void> _sendFromInput(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets('Un téléchargement obsolète ferme son chargement et garde la route du nouveau réseau',
+      (tester) async {
+    final epoch = ValueNotifier(0);
+    final download = Completer<void>();
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      home: Scaffold(body: Builder(builder: (context) {
+        return TextButton(
+          onPressed: () => LoadingDialog.run(
+              context, 'Chargement du réseau A', () => download.future,
+              dismissOn: epoch),
+          child: const Text('Télécharger'),
+        );
+      })),
+    ));
+    await tester.tap(find.text('Télécharger'));
+    await tester.pump();
+    expect(find.text('Chargement du réseau A'), findsOneWidget);
+    epoch.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('Chargement du réseau A'), findsNothing);
+    unawaited(navigator.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Réseau B'))),
+    ));
+    await tester.pumpAndSettle();
+    download.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Réseau B'), findsOneWidget);
+    epoch.dispose();
+  });
+
   group('AssistantReply.fromJson', () {
     test('ignore les blocs inconnus ou incomplets', () {
       final AssistantReply reply = AssistantReply.fromJson({

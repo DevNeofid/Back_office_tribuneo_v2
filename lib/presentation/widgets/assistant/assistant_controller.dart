@@ -111,7 +111,7 @@ class AssistantController extends ChangeNotifier {
   }
 
   void open() {
-    if (_state == AssistantLauncherState.open) return;
+    if (_disposed || _state == AssistantLauncherState.open) return;
     _state = AssistantLauncherState.open;
     _hasUnread = false;
     if (!_openedOnce) {
@@ -123,20 +123,20 @@ class AssistantController extends ChangeNotifier {
 
   /// Referme le panneau en gardant la conversation.
   void minimize() {
-    if (_state != AssistantLauncherState.open) return;
+    if (_disposed || _state != AssistantLauncherState.open) return;
     _state = AssistantLauncherState.visible;
     notifyListeners();
   }
 
   void hide() {
-    if (_state != AssistantLauncherState.visible) return;
+    if (_disposed || _state != AssistantLauncherState.visible) return;
     _state = AssistantLauncherState.hidden;
     _persist(() => _preferences.saveHidden(true));
     notifyListeners();
   }
 
   void show() {
-    if (_state != AssistantLauncherState.hidden) return;
+    if (_disposed || _state != AssistantLauncherState.hidden) return;
     _state = AssistantLauncherState.visible;
     _persist(() => _preferences.saveHidden(false));
     notifyListeners();
@@ -146,6 +146,7 @@ class AssistantController extends ChangeNotifier {
   /// en créera une nouvelle. [closePanel] : « Fermer » plutôt que « Nouvelle
   /// conversation ».
   void resetConversation({required bool closePanel}) {
+    if (_disposed) return;
     _conversation++;
     _messages.clear();
     _sessionId = null;
@@ -182,21 +183,25 @@ class AssistantController extends ChangeNotifier {
   /// Clic sur une option d'un bloc `choices` : les boutons se désactivent.
   Future<void> answerChoice(
       AssistantMessage message, AssistantChoice choice) async {
-    if (_pending || message.choicesAnswered) return;
+    if (_disposed || _pending || !_messages.contains(message) || message.choicesAnswered) return;
     message.choicesAnswered = true;
     await send(choice.value, display: choice.label);
   }
 
   /// Ouvre l'écran ciblé puis réduit le panneau pour le laisser voir.
   void navigate(AssistantLinkBlock link) {
+    if (_disposed) return;
     onNavigate?.call(link);
     minimize();
   }
 
-  void downloadDocument(AssistantDocumentBlock document) =>
-      onDownloadDocument?.call(document);
+  void downloadDocument(AssistantDocumentBlock document) {
+    if (!_disposed) onDownloadDocument?.call(document);
+  }
 
-  void openUrl(String url) => onOpenUrl?.call(url);
+  void openUrl(String url) {
+    if (!_disposed) onOpenUrl?.call(url);
+  }
 
   Future<void> _request(String message) async {
     final int conversation = _conversation;
@@ -245,6 +250,13 @@ class AssistantController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _messages.clear();
+    _sessionId = null;
+    _lastSent = null;
+    onNavigate = null;
+    onDownloadDocument = null;
+    onOpenUrl = null;
+    onReviewCandidate = null;
     super.dispose();
   }
 }
