@@ -135,7 +135,7 @@ Retour global, sans détail de scénario ni opération métier réelle rapporté
 | [Consulter les bons d'une commande](consulter-bons-commande.md) | Lot 03 (M06) intégré localement par M12 ; code et API lus ; déploiement et recette à faire ; liste vide possible après un échec de lecture. |
 | [Désactiver un bon d'une commande](desactiver-bon.md) | Lot 03 (M06) ; refus serveur possible malgré un bouton actif ; aucune réactivation. |
 | [Changer la date d'expiration d'un bon individuel](changer-expiration-bon.md) | Lot 03 (M06) ; un seul bon ; envoi dès la validation du calendrier : recette par annulation uniquement. |
-| [Générer et télécharger les QR codes d'une commande](generer-qr-codes-commande.md) | Lot 03 (M06) ; génération en arrière-plan ; erreurs partielles possibles dans le manifeste ; aucune génération réelle. |
+| [Générer et télécharger les chèques d'une commande](generer-qr-codes-commande.md) | Lot 03 (M06) ; génération en arrière-plan ; format A4 ou chèque selon le réseau ; erreurs partielles possibles dans le manifeste ; aucune génération réelle. |
 | [Utiliser « Générer le CSV » pour les bons d'une commande](generer-csv-bons-commande.md) | Lot 03 (M06) ; UUID seulement, distinct du récapitulatif. |
 | [Consulter les bénéficiaires d'une commande importée](consulter-beneficiaires-commande-importee.md) | Lot 03 (M06) ; fenêtre éditable : consulter sans enregistrer. |
 | [Renvoyer l'e-mail cadeau à un bénéficiaire](renvoyer-cadeau-beneficiaire.md) | Lot 03 (M06) ; envoi immédiat sans confirmation ; aucun envoi réel. |

@@ -13,6 +13,7 @@ import 'package:back_office_tribuneo_v2/domain/models/order_update_results_model
 import 'package:back_office_tribuneo_v2/domain/models/order_voucher_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/paginated_result.dart';
 import 'package:back_office_tribuneo_v2/domain/models/payment_model.dart';
+import 'package:back_office_tribuneo_v2/domain/models/qrcode_format_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/urssaf_model.dart';
 
 class OrderRepository extends BaseRepository {
@@ -427,11 +428,38 @@ class OrderRepository extends BaseRepository {
     }
   }
 
-  Future createQrCode(int idOrder) async {
+  /// Formats de génération proposés au réseau courant, format par défaut en
+  /// tête. Toute erreur (exception, statut ≠ 200, liste vide) renvoie
+  /// [QrCodeFormatModel.fallback] : A4 seul, génération directe.
+  Future<List<QrCodeFormatModel>> getQrCodeFormats() async {
+    try {
+      final String tenant = await getTenantForCurrentNetwork();
+      final dynamic response =
+          await _remoteData.get('$suffixeQ/formats', overrideTenant: tenant);
+      if (response.statusCode == 200) {
+        final List<QrCodeFormatModel>? formats =
+            QrCodeFormatModel.listFromResponseData(response.data['data']);
+        if (formats != null) return formats;
+      }
+    } catch (e) {
+      debugPrint('getQrCodeFormats: $e');
+    }
+    return QrCodeFormatModel.fallback;
+  }
+
+  /// Tenant du réseau courant (clé du cache des formats côté vue).
+  Future<String> getCurrentTenant() => getTenantForCurrentNetwork();
+
+  /// Les 400 de l'API (`QR_FORMAT_INVALID`, `QR_FORMAT_UNAVAILABLE`)
+  /// arrivent comme réponses et sont écartés par le test du statut : `null`.
+  Future createQrCode(int idOrder,
+      {String format = QrCodeFormatModel.a4}) async {
     String tenant = await getTenantForCurrentNetwork();
     try {
-      dynamic response =
-          await _remoteData.get(suffixeQ, id: idOrder, overrideTenant: tenant);
+      dynamic response = await _remoteData.get(suffixeQ,
+          id: idOrder,
+          queryParams: {'format': format},
+          overrideTenant: tenant);
 
       if (response.statusCode == 200 || response.statusCode == 202) {
         String statusUrl = response.data['data']['status_url'];

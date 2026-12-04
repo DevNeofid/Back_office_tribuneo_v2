@@ -30,7 +30,7 @@ apparaître, sans que cela prouve qu'elle n'existe pas.
 | **Paiement** | Pastille d'état du paiement : **Payée**, **Non payée** ou **Écart** suivi de l'écart signé entre le payé et le total. |
 | **Création** | Date de création de la commande. |
 | **Expiration** | Date de validité de la commande, affichée en rouge lorsqu'elle est passée. |
-| **Gestion** | Menu des actions de gestion : **Paiements**, **Générer les QR Code**, **Générer le CSV**, **Générer le bon de livraison**, **Générer la Facture**, **Générer le récapitulatif**, **Gestion des bons**, **Bénéficiaires (commande importée)**. |
+| **Gestion** | Menu des actions de gestion : **Paiements**, **Générer les chèques**, **Générer le CSV**, **Générer le bon de livraison**, **Générer la Facture**, **Générer le récapitulatif**, **Gestion des bons**, **Bénéficiaires (commande importée)**. |
 | **Edition** | Menu **Modifier**, **Changer la date de validité**, **Commerçants acceptés** et **Supprimer**. |
 
 La pastille **Paiement** est verte (**Payée**) lorsque le cumul payé est égal au

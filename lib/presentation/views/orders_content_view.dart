@@ -12,6 +12,7 @@ import 'package:back_office_tribuneo_v2/domain/models/bank_account_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/order_beneficiaries_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/order_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/payment_model.dart';
+import 'package:back_office_tribuneo_v2/domain/models/qrcode_format_model.dart';
 import 'package:back_office_tribuneo_v2/domain/usecases/bank_account_usecase.dart';
 import 'package:back_office_tribuneo_v2/domain/usecases/orders_usecase.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/_global.dart';
@@ -25,6 +26,7 @@ import 'package:back_office_tribuneo_v2/presentation/widgets/loading.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/orders/beneficiaries_dialog.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/orders/order_expiry_date.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/orders/order_restriction_section.dart';
+import 'package:back_office_tribuneo_v2/presentation/widgets/orders/qrcode_format_dialog.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/orders/show_vouchers.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/orders/order_sheet.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/neo_button.dart';
@@ -183,7 +185,42 @@ class _OrdersContentViewState extends State<OrdersContentView> {
     }
   }
 
-  void _createQRCode(OrderModel order) {
+  /// Formats de génération par tenant, chargés au premier clic (le réseau
+  /// peut changer dans le BO sans recréer la vue).
+  final Map<String, List<QrCodeFormatModel>> _qrCodeFormatsByTenant = {};
+
+  Future<List<QrCodeFormatModel>> _loadQrCodeFormats() async {
+    String? tenant;
+    try {
+      tenant = await _orderUseCase.getCurrentTenant();
+    } catch (_) {}
+    final List<QrCodeFormatModel>? cached =
+        tenant == null ? null : _qrCodeFormatsByTenant[tenant];
+    if (cached != null) return cached;
+    if (!mounted) return QrCodeFormatModel.fallback;
+
+    final List<QrCodeFormatModel> formats = await LoadingDialog.run(
+        context, 'Chargement…', _orderUseCase.getQrCodeFormats);
+    // Le repli A4 n'est pas mis en cache : la route sera réessayée au clic
+    // suivant.
+    if (tenant != null && !identical(formats, QrCodeFormatModel.fallback)) {
+      _qrCodeFormatsByTenant[tenant] = formats;
+    }
+    return formats;
+  }
+
+  /// Un seul format : génération directe. Plusieurs : l'utilisateur choisit à
+  /// chaque fois (rien n'est mémorisé) ; « Annuler » ne lance rien.
+  Future<void> _createQRCode(OrderModel order) async {
+    final List<QrCodeFormatModel> formats = await _loadQrCodeFormats();
+    if (!mounted) return;
+    String? format = formats.first.code;
+    if (formats.length > 1) {
+      format = await QrCodeFormatDialog.show(context,
+          orderNumber: order.orderNumber ?? '', formats: formats);
+      if (format == null || !mounted) return;
+    }
+
     snackbarKey.currentState?.showSnackBar(const SnackBar(
         content: Text(
           'Génération en arrière-plan, vous pouvez continuer à naviguer.',
@@ -191,15 +228,18 @@ class _OrdersContentViewState extends State<OrdersContentView> {
         ),
         backgroundColor: kGreen,
         duration: Duration(seconds: 3)));
-    _processQRCodeGeneration(order);
+    _processQRCodeGeneration(order, format);
   }
 
-  Future<void> _processQRCodeGeneration(OrderModel order) async {
+  Future<void> _processQRCodeGeneration(
+      OrderModel order, String format) async {
     try {
       final String name = order.entityName!.replaceAll(' ', '_');
       String? number = order.orderNumber;
+      final bool isCheque = format == QrCodeFormatModel.cheque;
 
-      dynamic res = await _orderUseCase.createQRCode(order.id!);
+      dynamic res =
+          await _orderUseCase.createQRCode(order.id!, format: format);
 
       if (res != null) {
         List<dynamic> listDynamic = res;
@@ -213,8 +253,19 @@ class _OrdersContentViewState extends State<OrdersContentView> {
                   icon: Icons.qr_code_2_rounded,
                   tone: ArcTone.success,
                   title: 'Génération terminée',
-                  content: Text(
-                      'Les QR Codes pour la commande $number sont prêts. Le téléchargement commence.'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'Les QR Codes pour la commande $number sont prêts. Le téléchargement commence.'),
+                      if (isCheque) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                            "Impression : taille réelle (100 %). Chaque PDF contient jusqu'à 3 chèques à découper. S'il a 2 pages, imprimez en recto-verso, retournement sur le bord long."),
+                      ],
+                    ],
+                  ),
                   actions: <Widget>[
                     OutlinedButton(
                       child: const Text('Fermer'),
@@ -228,7 +279,9 @@ class _OrdersContentViewState extends State<OrdersContentView> {
         }
 
         FileDownloader.downloadLargeFile(
-            listDynamic, '${name}_$number', 'application/zip',
+            listDynamic,
+            isCheque ? '${name}_${number}_cheques' : '${name}_$number',
+            'application/zip',
             fileExtension: 'zip');
       } else {
         snackbarKey.currentState?.showSnackBar(const SnackBar(
@@ -844,7 +897,7 @@ class OrderDataSource extends AsyncDataTableSource {
                   const PopupMenuDivider(),
                   const PopupMenuItem<SampleItem>(
                     value: SampleItem.itemTwo,
-                    child: Text('Générer les QR Code'),
+                    child: Text('Générer les chèques'),
                   ),
                   const PopupMenuDivider(),
                   const PopupMenuItem<SampleItem>(

@@ -77,6 +77,11 @@ pour agir, suivez le renvoi indiqué.
   commande ([fiche](generer-qr-codes-commande.md)), le QR de réception d'un
   partenaire ([fiche](generer-qr-reception-partenaire.md)) et le QR ou lien de
   première connexion d'un partenaire ([fiche](donner-acces-application-partenaire.md)).
+- **Format A4, format chèque** : formats proposés par **Générer les chèques**
+  aux réseaux équipés. A4 : un PDF par chèque, dépliant plié en deux. Format
+  chèque : 3 chèques par page A4 à découper, un PDF par page. Le choix est
+  demandé à chaque génération ; les autres réseaux génèrent en A4. Voir
+  [Générer et télécharger les chèques d'une commande](generer-qr-codes-commande.md).
 - **Fichiers d'une commande** : **Générer le récapitulatif** donne montants et
   contacts ([fiche](generer-recapitulatif-commande.md)) ; **Générer le CSV**
   donne seulement des UUID ([fiche](generer-csv-bons-commande.md)) ; le fichier

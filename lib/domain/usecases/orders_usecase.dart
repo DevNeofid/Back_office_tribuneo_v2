@@ -5,6 +5,7 @@ import 'package:back_office_tribuneo_v2/domain/models/order_update_results_model
 import 'package:back_office_tribuneo_v2/domain/models/order_voucher_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/paginated_result.dart';
 import 'package:back_office_tribuneo_v2/domain/models/payment_model.dart';
+import 'package:back_office_tribuneo_v2/domain/models/qrcode_format_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/urssaf_model.dart';
 import 'package:back_office_tribuneo_v2/domain/repositories/orders_repository.dart';
 
@@ -77,8 +78,17 @@ class OrderUseCase {
     return await orderRepository.getUrssaf();
   }
 
-  Future createQRCode(int idOrder) async {
-    dynamic res = await orderRepository.createQrCode(idOrder);
+  Future<List<QrCodeFormatModel>> getQrCodeFormats() async {
+    return await orderRepository.getQrCodeFormats();
+  }
+
+  Future<String> getCurrentTenant() async {
+    return await orderRepository.getCurrentTenant();
+  }
+
+  Future createQRCode(int idOrder,
+      {String format = QrCodeFormatModel.a4}) async {
+    dynamic res = await orderRepository.createQrCode(idOrder, format: format);
     return res;
   }
 
