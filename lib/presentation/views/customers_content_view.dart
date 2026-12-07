@@ -8,6 +8,7 @@ import 'package:back_office_tribuneo_v2/domain/models/entity_model.dart';
 import 'package:back_office_tribuneo_v2/domain/usecases/customer_usecase.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/common.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/formatters.dart';
+import 'package:back_office_tribuneo_v2/presentation/utils/local_search.dart';
 import 'package:back_office_tribuneo_v2/presentation/views/my_single_page.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/arc/arc.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/forms/addresses/address_form.dart';
@@ -77,11 +78,11 @@ class CustomersContentViewState extends State<CustomersContentView> {
     await _customerUseCase.getCustomers().then((value) {
       if (!mounted) return;
 
-      Map<String, List<EntityModel>> sEntities =
-          value[1] as Map<String, List<EntityModel>>;
-      availableFilters = sEntities.keys.toList();
-      sortedEntities = sEntities;
       allCustomers = value[0];
+      // Regroupement refait ici : l'API coupe la première lettre au milieu
+      // des caractères accentués (« Élodie » arrivait sous « � »).
+      sortedEntities = groupByLetter(allCustomers, (c) => c.name);
+      availableFilters = sortedEntities.keys.toList();
 
       setState(() {
         if (_lastSearch.isNotEmpty) {

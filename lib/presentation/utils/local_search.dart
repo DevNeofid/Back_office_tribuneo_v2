@@ -45,6 +45,32 @@ String searchKey(String? text) {
   return buffer.toString().replaceAll(RegExp(r'[\s\u00A0\u202F]+'), ' ').trim();
 }
 
+/// Clé de l'index alphabétique pour [name] : sa première lettre, sans accent
+/// et en majuscule (« Ô Bistro » → `O`, « 'L'Atelier » → `L`). Un nom qui
+/// commence par un chiffre, ou qui n'a ni lettre ni chiffre, donne `#`.
+String letterKey(String? name) {
+  final Match? first = RegExp(r'[a-z0-9]').firstMatch(searchKey(name));
+  final String char = first?.group(0) ?? '#';
+  return RegExp(r'[a-z]').hasMatch(char) ? char.toUpperCase() : '#';
+}
+
+/// Regroupe [items] par [letterKey] de leur nom : lettres de A à Z, puis `#`.
+/// Dans chaque groupe, les éléments sont triés par nom (accents ignorés).
+Map<String, List<T>> groupByLetter<T>(
+    Iterable<T> items, String? Function(T item) nameOf) {
+  final Map<String, List<T>> groups = {};
+  for (final T item in items) {
+    groups.putIfAbsent(letterKey(nameOf(item)), () => []).add(item);
+  }
+  final List<String> keys = groups.keys.toList()
+    ..sort((a, b) => a == '#' ? 1 : (b == '#' ? -1 : a.compareTo(b)));
+  return {
+    for (final String key in keys)
+      key: groups[key]!
+        ..sort((a, b) => searchKey(nameOf(a)).compareTo(searchKey(nameOf(b)))),
+  };
+}
+
 /// `true` si chaque mot de [query] figure dans l'un des [fields] (ordre et
 /// casse indifférents, accents ignorés). Une recherche vide correspond à tout.
 bool matchesSearch(String query, Iterable<String?> fields) {

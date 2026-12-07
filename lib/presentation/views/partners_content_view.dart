@@ -10,6 +10,7 @@ import 'package:back_office_tribuneo_v2/domain/usecases/partner_usecase.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/common.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/file_downloader.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/formatters.dart';
+import 'package:back_office_tribuneo_v2/presentation/utils/local_search.dart';
 import 'package:back_office_tribuneo_v2/presentation/views/my_single_page.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/arc/arc.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/forms/addresses/address_form.dart';
@@ -93,11 +94,11 @@ class PartnersContentViewState extends State<PartnersContentView> {
     await _partnerUseCase.getPartners().then((value) {
       if (!mounted) return;
 
-      Map<String, List<EntityModel>> sEntities =
-          value[1] as Map<String, List<EntityModel>>;
-      availableFilters = sEntities.keys.toList();
-      sortedEntities = sEntities;
       allPartners = value[0];
+      // Regroupement refait ici : l'API coupe la première lettre au milieu
+      // des caractères accentués (« Ô Bistro » arrivait sous « � »).
+      sortedEntities = groupByLetter(allPartners, (p) => p.name);
+      availableFilters = sortedEntities.keys.toList();
 
       setState(() {
         if (_lastSearch.isNotEmpty) {
@@ -642,10 +643,7 @@ class PartnersContentViewState extends State<PartnersContentView> {
 
   /// Liste affichée : lettre (hors recherche), secteur et dématérialisation.
   List<EntityModel> get _visiblePartners => _partners.where((partner) {
-        if (_lastSearch.isEmpty &&
-            !(partner.name ?? '')
-                .toLowerCase()
-                .startsWith(_filter.toLowerCase())) {
+        if (_lastSearch.isEmpty && letterKey(partner.name) != _filter) {
           return false;
         }
         if (_dematFilter == _DematFilter.demat && partner.acceptDemat != true) {
