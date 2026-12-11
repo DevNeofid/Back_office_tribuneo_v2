@@ -56,7 +56,7 @@ class UpdatePartnerInfoState extends State<UpdatePartnerInfo> {
       "id": widget.partner!.id,
       "code": partnerCodeController.text,
       "name": partnerNameController.text,
-      "email": partnerMailController.text,
+      "email": partnerMailController.text.trim(),
       "siret": partnerSiretController.text,
       "phone": partnerPhoneController.text,
       "accept_demat": _checked,

@@ -55,7 +55,7 @@ class _PartnerFormState extends State<PartnerForm> {
     try {
       EntityModel e = EntityModel.fromJson({
         "name": partnerNameController.text,
-        "email": partnerMailController.text,
+        "email": partnerMailController.text.trim(),
         "siret": partnerSiretController.text,
         "code": partnerCodeController.text.trim().isEmpty
             ? null

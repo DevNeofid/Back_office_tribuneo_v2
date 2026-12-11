@@ -54,7 +54,7 @@ class _CustomerFormState extends State<CustomerForm> {
 
     Map<String, dynamic> customerData = {
       "name": customerNameController.text,
-      "email": customerMailController.text,
+      "email": customerMailController.text.trim(),
       "phone": customerPhoneController.text,
       "code": customerCodeController.text.trim().isEmpty
           ? null

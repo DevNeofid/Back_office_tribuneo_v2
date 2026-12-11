@@ -226,6 +226,9 @@ abstract final class ArcTheme {
         hintStyle: GoogleFonts.poppins(fontSize: 14, color: kText3),
         helperStyle: ArcText.small(color: kText3),
         errorStyle: ArcText.small(color: kDangerText),
+        // Par défaut Flutter tronque l'erreur à une ligne (« … ») : illisible
+        // dans les champs en demi-largeur des formulaires.
+        errorMaxLines: 3,
         prefixIconColor: kText3,
         suffixIconColor: kText3,
         border: inputBorder(kBorderStrong),

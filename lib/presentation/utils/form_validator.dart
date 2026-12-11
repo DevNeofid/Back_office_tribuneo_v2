@@ -10,15 +10,20 @@ class FormValidator {
     return null;
   }
 
+  /// Partie locale RFC 5322 (sans guillemets) + domaine composé d'un ou
+  /// plusieurs sous-domaines séparés par des points
+  /// (ex. `jerome.parent@cantal.protection-civile.org`).
+  static final RegExp _emailRegex = RegExp(
+    r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$",
+  );
+
   static String? validateMail(String? value) {
-    if (value == null || value.isEmpty) {
-      return '🚩 Veuillez entrer une adresse email valide';
+    final String email = value?.trim() ?? '';
+    if (email.isEmpty) {
+      return '🚩 Adresse email requise';
     }
-    Pattern pattern =
-        r"^[a-zA-Z0-9.!#$%&'+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:.[a-zA-Z0-9-]+)$";
-    RegExp regex = RegExp(pattern as String);
-    if (!regex.hasMatch(value)) {
-      return '🚩 Veuillez entrer une adresse email valide';
+    if (!_emailRegex.hasMatch(email)) {
+      return '🚩 Adresse email invalide';
     } else {
       return null;
     }

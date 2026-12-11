@@ -55,7 +55,7 @@ class UpdateCustomerFormState extends State<UpdateCustomerForm> {
 
     EntityModel e = EntityModel.fromJson({
       "name": customerNameController.text,
-      "email": customerMailController.text,
+      "email": customerMailController.text.trim(),
       "siret": customerSiretController.text,
       "code": customerCodeController.text,
       "phone": customerPhoneController.text,
