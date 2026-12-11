@@ -338,7 +338,7 @@ class MySinglePageState extends State<MySinglePage> {
         openRequest: target.request, scopeCurrent: () => _isAssistantScope(epoch));
   }
 
-  void _refreshAssistantScope() {
+  void _refreshSession() {
     final epoch = ++_assistantEpoch;
     final previous = _assistant;
     _assistant = null;
@@ -348,7 +348,9 @@ class MySinglePageState extends State<MySinglePage> {
     _dockedAssistant.dispose();
     _dockedAssistant = AssistantDockedPanel();
     setState(() {});
-    if (!StorageFunction.sessionChanging) _loadAssistant(epoch);
+    if (AssistantRepository.visible && !StorageFunction.sessionChanging) {
+      _loadAssistant(epoch);
+    }
   }
 
   bool _isAssistantScope(int epoch) =>
@@ -385,17 +387,15 @@ class MySinglePageState extends State<MySinglePage> {
     super.initState();
     dataRecovery();
     checkForNewRefunds();
+    StorageFunction.sessionEpoch.addListener(_refreshSession);
     if (AssistantRepository.visible) {
-      StorageFunction.sessionEpoch.addListener(_refreshAssistantScope);
       _loadAssistant(_assistantEpoch);
     }
   }
 
   @override
   void dispose() {
-    if (AssistantRepository.visible) {
-      StorageFunction.sessionEpoch.removeListener(_refreshAssistantScope);
-    }
+    StorageFunction.sessionEpoch.removeListener(_refreshSession);
     _assistant?.dispose();
     _openRequests.dispose();
     _dockedAssistant.dispose();

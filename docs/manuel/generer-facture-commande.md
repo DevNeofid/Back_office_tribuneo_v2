@@ -107,6 +107,8 @@ colonne **Gestion**, entrée
 **Générer la Facture**, puis fenêtre **Voulez-vous ajouter des informations
 supplémentaires ?**
 
+Pour une facture ayant fait l’objet d’un avoir, consultez le bloc **Facturation** et le **Reste à encaisser** dans **Paiements**. Voir [Émettre un avoir sur une commande facturée](emettre-un-avoir.md).
+
 ## Avec Néo
 
 Pour obtenir cette procédure, demandez : « Comment générer la facture d'une

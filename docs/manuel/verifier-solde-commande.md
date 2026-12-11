@@ -16,14 +16,13 @@ payer, sans enregistrer ni supprimer de paiement.
    - **Non payée** (rouge) : aucun paiement n'est enregistré ;
    - **Écart −x €** (orange) : il reste x € à payer ;
    - **Écart +x €** (orange) : le cumul payé dépasse le total de x €.
-4. Pour contrôler le reste à payer, calculez **Montant total** moins **Payé** :
+4. Pour une commande sans avoir, calculez **Montant total** moins **Payé** :
    le résultat correspond au montant de la pastille **Écart −x €**.
 
 ## Contrôler le détail dans la fenêtre Paiements
 
 1. Sur la ligne de la commande, ouvrez **Gestion → Paiements**.
-2. Attendez le chargement, puis lisez les paiements et la ligne **Montant
-   payé:**, qui présente le cumul des paiements puis le total de la commande.
+2. Attendez le chargement, puis lisez les paiements et les montants **Déjà payé** et **Reste à encaisser**.
 3. Lorsque le cumul atteint le total, la zone d'ajout d'un paiement n'est plus
    affichée.
 4. Cliquez sur **Fermer**, sans rien saisir. Le détail de cette fenêtre est
@@ -46,6 +45,8 @@ payer, sans enregistrer ni supprimer de paiement.
 - Un tableau de paiements vide ou un cumul à zéro peut aussi venir d'une
   erreur de chargement. Fermez puis rouvrez **Paiements** avant de conclure à
   l'absence de paiement.
+
+Pour une facture ayant fait l’objet d’un avoir, consultez le bloc **Facturation** et le **Reste à encaisser** dans **Paiements**. Voir [Émettre un avoir sur une commande facturée](emettre-un-avoir.md).
 
 ## Avec Néo
 

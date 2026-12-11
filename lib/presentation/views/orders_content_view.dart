@@ -1,3 +1,8 @@
+import '../../data/local/storage_function.dart';
+import '../../domain/models/credit_note_model.dart';
+import '../../domain/repositories/credit_note_repository.dart';
+import '../widgets/orders/credit_note_history.dart';
+import '../widgets/orders/order_edit_menu.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/tribuneo_loader.dart';
 import 'dart:convert';
 
@@ -43,10 +48,9 @@ enum SampleItem {
   itemEight
 }
 
-enum SampleItem2 { itemOne, itemTwo, itemThree, itemFour }
-
 class OrdersContentView extends StatefulWidget {
-  const OrdersContentView({super.key});
+  final CreditNoteRepository? creditNotes;
+  const OrdersContentView({super.key, this.creditNotes});
 
   @override
   State<OrdersContentView> createState() => _OrdersContentViewState();
@@ -121,33 +125,18 @@ class _OrdersContentViewState extends State<OrdersContentView> {
   /// d'ouvrir le formulaire, pour n'y proposer que ce qui est modifiable.
   Future<void> _editOrder(OrderModel order,
       {bool focusRestriction = false}) async {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) =>
-          const LoadingDialog(loadingText: 'Chargement de la commande...'),
-    );
+    final epoch = StorageFunction.sessionEpoch.value;
     OrderBeneficiariesModel? status;
     try {
-      status = await _orderUseCase.getBeneficiaries(order.id!);
+      status = await LoadingDialog.run(context, 'Chargement de la commande…',
+          () => _orderUseCase.getBeneficiaries(order.id!), dismissOn: StorageFunction.sessionEpoch);
     } catch (_) {
-      // Sans statut, le formulaire reste modifiable : l'API refusera ce qui ne
-      // l'est pas, avec un message explicite.
-      status = null;
-    } finally {
-      navigatorKey.currentState?.pop();
+      // Les données de la liste restent utilisables.
     }
-    if (!mounted) return;
-
-    final bool? changed = await showDialog<bool>(
-        useSafeArea: true,
-        context: context,
-        builder: (context) {
-          return UpdateOrderForm(
-              orderItem: order,
-              orderStatus: status,
-              focusRestriction: focusRestriction);
-        });
+    if (!mounted || epoch != StorageFunction.sessionEpoch.value) return;
+    final changed = await showOrderSessionDialog<bool>(context, (_) => UpdateOrderForm(
+        orderItem: order, orderStatus: status, creditNotes: widget.creditNotes,
+        focusRestriction: focusRestriction));
     if (changed == true) {
       _dataSource.refreshDatasource();
     }
@@ -336,12 +325,8 @@ class _OrdersContentViewState extends State<OrdersContentView> {
   }
 
   Future<void> _showPayments(OrderModel order) async {
-    final result = await showDialog(
-        useSafeArea: true,
-        context: context,
-        builder: (context) {
-          return ShowPayment(order: order);
-        });
+    final result = await showOrderSessionDialog<bool>(context,
+        (_) => ShowPayment(order: order, creditNotes: widget.creditNotes));
 
     if (result == true) {
       _dataSource.refreshDatasource();
@@ -502,48 +487,30 @@ class _OrdersContentViewState extends State<OrdersContentView> {
     }
   }
 
-  void _deleteOrder(int id) async {
-    final result = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext context) {
-          return ArcDialog(
-            icon: Icons.delete_outline_rounded,
-            tone: ArcTone.danger,
-            title: 'Supprimer une commande',
-            content: const Text(
-                'Êtes-vous sûr de vouloir supprimer cette commande ?'),
-            actions: <Widget>[
-              OutlinedButton(
-                child: const Text('Annuler'),
-                onPressed: () {
-                  Navigator.of(context).pop(false);
-                },
-              ),
-              FilledButton(
-                style: arcDangerButtonStyle(),
-                child: const Text('Supprimer'),
-                onPressed: () async {
-                  bool deleted = await _orderUseCase.deleteOrder(id);
-                  if (deleted) {
-                    Navigator.of(context).pop(true);
-                    snackbarKey.currentState?.showSnackBar(const SnackBar(
-                        content: Text('Commande supprimée avec succès.'),
-                        backgroundColor: kGreen));
-                  } else {
-                    Navigator.of(context).pop(true);
-                    snackbarKey.currentState?.showSnackBar(const SnackBar(
-                        content: Text(
-                            'Erreur lors de la suppression de la commande, au moins un utilisateur a scanné son bon sur cette commande.'),
-                        backgroundColor: kRed));
-                  }
-                },
-              ),
-            ],
-          );
-        });
-
-    if (result == true) {
-      _dataSource.refreshDatasource();
+  Future<void> _deleteOrder(OrderModel order) async {
+    final epoch = StorageFunction.sessionEpoch.value;
+    final confirmed = await showOrderSessionDialog<bool>(context, (context) => ArcDialog(
+      icon: Icons.delete_outline_rounded, tone: ArcTone.danger, title: 'Supprimer une commande',
+      content: Text('Supprimer la commande ${order.orderNumber} ?'),
+      actions: [
+        OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+        FilledButton(style: arcDangerButtonStyle(), onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+      ],
+    ));
+    if (confirmed != true || !mounted || epoch != StorageFunction.sessionEpoch.value) return;
+    try {
+      final deleted = await LoadingDialog.run(context, 'Suppression de la commande…',
+          () => _orderUseCase.deleteOrder(order.id!), dismissOn: StorageFunction.sessionEpoch);
+      if (!mounted || epoch != StorageFunction.sessionEpoch.value) return;
+      if (!deleted) throw ApiException('La commande n’a pas pu être supprimée. Vérifiez si un bon a déjà été attribué ou utilisé.');
+      snackbarKey.currentState?.showSnackBar(const SnackBar(content: Text('Commande supprimée avec succès.')));
+    } catch (e) {
+      if (!mounted || epoch != StorageFunction.sessionEpoch.value) return;
+      final invoiced = e is ApiException && e.code == 'ORDER_INVOICED';
+      snackbarKey.currentState?.showSnackBar(SnackBar(content: Text(invoiced ? invoicedDeleteNotice : 'La suppression a échoué. Vérifiez la commande et ses bons.')));
+      if (invoiced) await _editOrder(order);
+    } finally {
+      if (mounted && epoch == StorageFunction.sessionEpoch.value) _dataSource.refreshDatasource();
     }
   }
 
@@ -708,7 +675,7 @@ class OrderDataSource extends AsyncDataTableSource {
   final void Function(OrderModel) onEdit;
   final void Function(OrderModel) onShowRestriction;
   final void Function(OrderModel) onChangeExpiryDate;
-  final void Function(int) onDelete;
+  final void Function(OrderModel) onDelete;
   List<OrderModel> _cachedOrders = [];
   bool _needsReload = true;
   String _searchQuery = '';
@@ -935,42 +902,11 @@ class OrderDataSource extends AsyncDataTableSource {
           ),
           DataCell(
             Center(
-              child: PopupMenuButton<SampleItem2>(
-                onSelected: (SampleItem2 item) {
-                  if (item == SampleItem2.itemOne) {
-                    onEdit(order);
-                  } else if (item == SampleItem2.itemTwo) {
-                    onDelete(order.id!);
-                  } else if (item == SampleItem2.itemThree) {
-                    onChangeExpiryDate(order);
-                  } else if (item == SampleItem2.itemFour) {
-                    onShowRestriction(order);
-                  }
-                },
-                itemBuilder: (BuildContext context) =>
-                    <PopupMenuEntry<SampleItem2>>[
-                  const PopupMenuItem<SampleItem2>(
-                    value: SampleItem2.itemOne,
-                    child: Text('Modifier'),
-                  ),
-                  const PopupMenuDivider(),
-                  // Disponible même après facture.
-                  const PopupMenuItem<SampleItem2>(
-                    value: SampleItem2.itemThree,
-                    child: Text('Changer la date de validité'),
-                  ),
-                  const PopupMenuDivider(),
-                  // Disponible quel que soit l'état de la commande.
-                  const PopupMenuItem<SampleItem2>(
-                    value: SampleItem2.itemFour,
-                    child: Text('Commerçants acceptés'),
-                  ),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem<SampleItem2>(
-                    value: SampleItem2.itemTwo,
-                    child: Text('Supprimer'),
-                  ),
-                ],
+              child: OrderEditMenu(
+                key: ValueKey(order.id), order: order,
+                readInvoiced: () async => (await _orderUseCase.getBeneficiaries(order.id!)).invoiced,
+                edit: () => onEdit(order), expiry: () => onChangeExpiryDate(order),
+                merchants: () => onShowRestriction(order), delete: () => onDelete(order),
               ),
             ),
           ),
@@ -996,7 +932,8 @@ class PaymentMethod {
 class ShowPayment extends StatefulWidget {
   final OrderModel order;
 
-  const ShowPayment({Key? key, required this.order}) : super(key: key);
+  final CreditNoteRepository? creditNotes;
+  const ShowPayment({super.key, required this.order, this.creditNotes});
 
   @override
   ShowPaymentState createState() => ShowPaymentState();
@@ -1042,6 +979,13 @@ class ShowPaymentState extends State<ShowPayment> {
     super.initState();
   }
 
+  @override
+  void dispose() {
+    paymentDateController.dispose();
+    _paymentAmountController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadBankAccounts() async {
     // Premier appel depuis initState : le flag est déjà à true, pas de setState.
     if (!_isLoadingBankAccounts) setState(() => _isLoadingBankAccounts = true);
@@ -1066,12 +1010,33 @@ class ShowPaymentState extends State<ShowPayment> {
   bool get _bankAccountSelectRequired =>
       _bankAccounts?.paymentSelectRequired ?? false;
 
-  _refreshPayments() async {
-    List<PaymentModel> response =
-        await orderUseCase.getPayments(widget.order.id!);
-    setState(() {
-      _payments = response;
-    });
+  int? _paidCents, _dueCents;
+  bool _loadingBalance = true;
+  int _readVersion = 0;
+
+  Future<void> _refreshPayments() async {
+    if (!mounted) return;
+    final version = ++_readVersion;
+    setState(() { _loadingBalance = true; _dueCents = null; _paidCents = null; });
+    try {
+      final rows = await orderUseCase.getPayments(order.id!);
+      if (!mounted || version != _readVersion) return;
+      setState(() => _payments = rows);
+      final service = widget.creditNotes;
+      if (order.hasInvoice && service?.isCurrent == true) {
+        final data = await service!.eligibility(order.id!);
+        if (!mounted || !service.isCurrent || version != _readVersion) return;
+        _paidCents = data.paid;
+        _dueCents = data.due;
+      } else if ((order.creditNotes?.count ?? 0) == 0 && order.totalAmount != null) {
+        _paidCents = rows.fold<int>(0, (sum, p) => sum + euroCents(p.amount));
+        _dueCents = (euroCents(order.totalAmount) - _paidCents!).clamp(0, euroCents(order.totalAmount)).toInt();
+      }
+    } catch (_) {
+      // Un solde inconnu ne doit jamais autoriser un encaissement.
+    } finally {
+      if (mounted && version == _readVersion) setState(() => _loadingBalance = false);
+    }
   }
 
   traduction(String payment) {
@@ -1125,6 +1090,7 @@ class ShowPaymentState extends State<ShowPayment> {
       DateFormater().modifyDate(payment.paymentDate!.toString()) ?? '';
 
   void _submitPayment([String? value]) {
+    if (_isSubmitting || _isLoadingBankAccounts || (_dueCents ?? 0) <= 0) return;
     if (_bankAccountSelectRequired && _selectedBankAccount == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
@@ -1134,9 +1100,10 @@ class ShowPaymentState extends State<ShowPayment> {
     if (value != null) {
       final PaymentSubmissionRefusal? refusal = submitPaymentIfAcceptable(
         hasPaymentMethod: _selectedPaymentMethod != null,
-        sumOfPayments: _payments.fold<num>(0, (sum, p) => sum + p.amount!),
+        sumOfPayments: (_paidCents ?? 0) / 100,
         amountText: value,
         orderTotal: order.totalAmount!,
+        dueCents: order.hasInvoice ? _dueCents : null,
         send: _sendPayment,
       );
       if (refusal != null) {
@@ -1147,9 +1114,7 @@ class ShowPaymentState extends State<ShowPayment> {
   }
 
   Future<void> _sendPayment(double amount) async {
-    final result = await showDialog<bool>(
-        context: context,
-        builder: (BuildContext context) {
+    final result = await showOrderSessionDialog<bool>(context, (context) {
           return ArcDialog(
             icon: Icons.payments_outlined,
             title: 'Confirmation',
@@ -1169,7 +1134,7 @@ class ShowPaymentState extends State<ShowPayment> {
           );
         });
 
-    if (result == true) {
+    if (mounted && result == true) {
       await _addPayment(amount);
     }
   }
@@ -1197,6 +1162,7 @@ class ShowPaymentState extends State<ShowPayment> {
       _hasModifiedData = true;
       await _refreshPayments();
     } on ApiException catch (e) {
+      if (!mounted) return;
       _paymentKey.onError(e.code);
       snackbarKey.currentState?.showSnackBar(SnackBar(
           content: Text(e.message),
@@ -1209,18 +1175,10 @@ class ShowPaymentState extends State<ShowPayment> {
         await _loadBankAccounts();
       }
       if (e.code == 'IDEMPOTENCY_REQUEST_IN_PROGRESS') {
-        // Le premier envoi est encore traité : on relit la liste au lieu de
-        // renvoyer (le bouton reste désactivé pendant l'attente).
         await Future.delayed(const Duration(seconds: 3));
-        if (!mounted) return;
         _hasModifiedData = true;
-        await _refreshPayments();
       }
-      // Un autre poste a pu enregistrer un paiement entre-temps : le contrôle
-      // local se basait sur une liste périmée.
-      if (e.code == 'PAYMENT_EXCEEDS_ORDER_TOTAL') {
-        await _refreshPayments();
-      }
+      await _refreshPayments();
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -1236,7 +1194,7 @@ class ShowPaymentState extends State<ShowPayment> {
       danger: true,
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     try {
       await orderUseCase.deletePayment(payment.id!);
@@ -1246,6 +1204,7 @@ class ShowPaymentState extends State<ShowPayment> {
           content: Text('Paiement supprimé avec succès.'),
           backgroundColor: kGreen));
     } on ApiException catch (e) {
+      await _refreshPayments();
       snackbarKey.currentState?.showSnackBar(
           SnackBar(content: Text(e.message), backgroundColor: kRed));
     } catch (_) {
@@ -1257,7 +1216,7 @@ class ShowPaymentState extends State<ShowPayment> {
 
   @override
   Widget build(BuildContext context) {
-    num sumOfPayments = _payments.fold<num>(0, (sum, p) => sum + p.amount!);
+    final canAdd = (_dueCents ?? 0) > 0;
     // Pour un réseau à un seul compte, la colonne n'apporte rien.
     final bool showBankAccount = _bankAccounts?.hasSeveralAccounts ?? false;
 
@@ -1352,8 +1311,7 @@ class ShowPaymentState extends State<ShowPayment> {
                 ],
               ),
               const SizedBox(height: 20),
-              if (_bankAccountSelectRequired &&
-                  sumOfPayments < order.totalAmount!) ...[
+              if (_bankAccountSelectRequired && canAdd) ...[
                 DropdownButton<BankAccountModel>(
                   isExpanded: true,
                   hint: const Text('Compte encaisseur'),
@@ -1369,8 +1327,7 @@ class ShowPaymentState extends State<ShowPayment> {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (_payments.fold<num>(0, (sum, p) => sum + p.amount!) <
-                  order.totalAmount!)
+              if (canAdd)
                 IntrinsicHeight(
                   child: Row(
                     children: [
@@ -1450,13 +1407,9 @@ class ShowPaymentState extends State<ShowPayment> {
               const SizedBox(height: 40),
               const Divider(),
               const SizedBox(height: 15),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const SelectableText('Montant payé:'),
-                  SelectableText('$sumOfPayments / ${order.totalAmount}')
-                ],
-              ),
+              if (_loadingBalance) const LinearProgressIndicator()
+              else if (_dueCents == null) TextButton(onPressed: _refreshPayments, child: const Text('Solde indisponible · Réessayer'))
+              else SelectableText('Déjà payé ${creditMoney(_paidCents!)} · Reste à encaisser ${creditMoney(_dueCents!)}'),
             ],
           ),
         ),

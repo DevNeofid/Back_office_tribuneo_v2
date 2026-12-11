@@ -18,8 +18,7 @@ Si nécessaire, utilisez la fiche [Rechercher une commande](rechercher-commande.
 3. Dans la fenêtre **Paiements**, consultez les lignes du tableau : **Date**,
    **Méthode** et **Montant**. La colonne **Compte** apparaît lorsque plusieurs
    comptes bancaires sont chargés pour le réseau.
-4. En bas de la fenêtre, lisez **Montant payé:** : les deux valeurs correspondent
-   au cumul affiché des paiements et au montant total de la commande.
+4. En bas de la fenêtre, lisez **Déjà payé** et **Reste à encaisser**.
 5. Cliquez sur **Fermer** pour revenir à la liste des commandes.
 
 ## Lire les informations affichées
@@ -30,8 +29,7 @@ Si nécessaire, utilisez la fiche [Rechercher une commande](rechercher-commande.
   **Mandat administratif**.
 - **Montant** : montant du paiement sur cette ligne, affiché avec deux décimales.
 - **Compte**, lorsque la colonne est visible : libellé du compte encaisseur.
-- **Montant payé:** : cumul des paiements affichés, suivi du total de la commande.
-  Il s'agit d'un récapitulatif, pas du montant d'un paiement supplémentaire.
+- **Reste à encaisser** donne le maximum saisissable. Un solde indisponible permet de réessayer la lecture.
 
 ## Règles et limites
 
@@ -67,6 +65,8 @@ Si nécessaire, utilisez la fiche [Rechercher une commande](rechercher-commande.
 
 Menu **Commandes**, écran **Commandes** (anciennement **Liste des commandes**),
 colonne **Gestion**, entrée **Paiements**, fenêtre **Paiements**.
+
+Pour une facture ayant fait l’objet d’un avoir, consultez le bloc **Facturation** et le **Reste à encaisser** dans **Paiements**. Voir [Émettre un avoir sur une commande facturée](emettre-un-avoir.md).
 
 ## Avec Néo
 

@@ -103,6 +103,7 @@ Retour global, sans détail de scénario ni opération métier réelle rapporté
 | [Créer une commande en saisie manuelle](creer-commande-manuelle.md) | Procédure du chat, refus de création par Néo et champs du formulaire confirmés par l’exploitant, sans enregistrement de commande. |
 | [Enregistrer un paiement sur une commande](enregistrer-paiement-commande.md) | Guidage et champs du formulaire confirmés par l’exploitant, sans enregistrement de paiement réel. |
 | [Supprimer un paiement d’une commande](supprimer-paiement-commande.md) | Parcours, confirmation et refus comptable vérifiés dans le code ; retour global positif de l’exploitant après la recette proposée avec Annuler, sans détail des scénarios transmis ni suppression réelle. |
+| [Émettre un avoir sur une commande facturée](emettre-un-avoir.md) | Parcours préparé, en attente du raccordement API. |
 | [Générer la facture d'une commande](generer-facture-commande.md) | Lot 01 (M01) publié ; retour global du propriétaire « C'est validé ! », sans détail des scénarios transmis ni facturation réelle revendiquée. |
 | [Générer le bon de livraison](generer-bon-livraison-commande.md) | Lot 01 (M01) ; même retour global ; fonctionnement de l'URL à double barre oblique non vérifié en préproduction. |
 | [Générer le récapitulatif](generer-recapitulatif-commande.md) | Lot 01 (M01) ; même retour global ; parcours et format lus dans le code. |
@@ -113,7 +114,7 @@ Retour global, sans détail de scénario ni opération métier réelle rapporté
 | [Créer une commande depuis la fiche d'un client](creer-commande-depuis-client.md) | Lot 02 (M03) ; icône sans libellé à confirmer visuellement ; aucun enregistrement réel. |
 | [Modifier une commande](modifier-commande.md) | Lot 02 (M03) ; restrictions après facturation, import et bons attribués lues dans l'API. |
 | [Changer la date de validité d'une commande](changer-validite-commande.md) | Lot 02 (M03) ; envoi dès la validation du calendrier : recette par annulation du calendrier uniquement. |
-| [Supprimer une commande](supprimer-commande.md) | Lot 02 (M03) ; refus d'une commande facturée énoncé par le propriétaire, non imposé par le code lu ; aucune restauration dans le BO. |
+| [Supprimer une commande](supprimer-commande.md) | Lot 02 (M03) ; contrôle de facturation à l’ouverture du menu ; aucune restauration dans le BO. |
 | [Ajouter un client particulier](ajouter-client-particulier.md) | Lot 02 (M04) intégré localement par M12 ; code et API lus ; déploiement et recette à faire. |
 | [Ajouter un client professionnel et rechercher son SIRET](ajouter-client-professionnel.md) | Lot 02 (M04) ; recherche SIRET interne à Tribuneo, non exécutée. |
 | [Rechercher et filtrer un client](rechercher-client.md) | Lot 02 (M04) ; les icônes « Filtres » choisissent l'onglet affiché, sans filtrer. |

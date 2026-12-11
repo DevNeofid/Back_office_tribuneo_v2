@@ -1,3 +1,4 @@
+import '../widgets/orders/order_sheet.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/tribuneo_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -508,6 +509,9 @@ class _DashboardContentViewState extends State<DashboardContentView> {
   /// Statut de paiement : payée (montant payé égal au total), non payée, ou
   /// l'écart entre le payé et le total.
   Widget _paymentPill(OrderModel order) {
+    if ((order.creditNotes?.count ?? 0) > 0) {
+      return OrderPaymentStatus.of(order).pill();
+    }
     final num paid = order.paid ?? 0;
     final num total = order.totalAmount ?? 0;
     if (paid == total) {

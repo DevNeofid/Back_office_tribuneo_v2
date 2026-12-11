@@ -1,3 +1,5 @@
+import '../../../../domain/repositories/credit_note_repository.dart';
+import '../../orders/order_billing.dart';
 import 'package:flutter/material.dart';
 import 'package:back_office_tribuneo_v2/domain/errors/api_exception.dart';
 import 'package:back_office_tribuneo_v2/domain/errors/order_error_messages.dart';
@@ -28,6 +30,7 @@ import 'package:back_office_tribuneo_v2/presentation/widgets/orders/order_sheet.
 /// Retourne `true` si la commande a été modifiée.
 class UpdateOrderForm extends StatefulWidget {
   final OrderModel orderItem;
+  final CreditNoteRepository? creditNotes;
 
   /// `null` si le statut n'a pas pu être lu : le formulaire est alors modifiable et
   /// l'API tranche (ses refus sont affichés).
@@ -40,6 +43,7 @@ class UpdateOrderForm extends StatefulWidget {
   const UpdateOrderForm(
       {Key? key,
       required this.orderItem,
+      this.creditNotes,
       this.orderStatus,
       this.focusRestriction = false})
       : super(key: key);
@@ -80,7 +84,7 @@ class _UpdateOrderFormState extends State<UpdateOrderForm> {
   initState() {
     super.initState();
     modifyItem = widget.orderItem;
-    _invoiced = widget.orderStatus?.invoiced ?? false;
+    _invoiced = modifyItem.hasInvoice || widget.orderStatus?.invoiced == true;
     _imported = widget.orderStatus?.isImported ?? false;
     _fromShop = widget.orderStatus?.isFromShop ?? false;
     _restriction = modifyItem.restriction;
@@ -390,6 +394,19 @@ class _UpdateOrderFormState extends State<UpdateOrderForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ..._notices(),
+              if (_invoiced) ...[
+                OrderBilling(order: modifyItem, service: widget.creditNotes,
+                  onOrderChanged: () => Navigator.pop(context, true),
+                  refreshOrder: () async {
+                    _hasChanged = true;
+                    final updated = await _orderUseCase.getOrder(modifyItem.id!);
+                    if (!mounted) return;
+                    setState(() {
+                      modifyItem.creditNotes = updated?.creditNotes;
+                    });
+                  }),
+                const SizedBox(height: 22),
+              ],
               _buildFields(),
               const SizedBox(height: 22),
               // Modifiable quel que soit l'état de la commande, facturée

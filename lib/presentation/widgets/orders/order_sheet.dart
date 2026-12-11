@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:back_office_tribuneo_v2/domain/models/order_model.dart';
+import 'package:back_office_tribuneo_v2/domain/models/credit_note_model.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/common.dart';
 import 'package:back_office_tribuneo_v2/presentation/utils/formatters.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/arc/arc.dart';
@@ -377,17 +378,22 @@ class OrderPaymentStatus {
   final OrderPaymentKind kind;
   final num paid;
   final num total;
-  const OrderPaymentStatus._(this.kind, this.paid, this.total);
+  final bool credited;
+  const OrderPaymentStatus._(this.kind, this.paid, this.total, this.credited);
 
   factory OrderPaymentStatus.of(OrderModel order) {
     final num paid = order.paid ?? 0;
-    final num total = order.totalAmount ?? 0;
-    final OrderPaymentKind kind = (paid - total).abs() < 0.005
+    final summary = order.creditNotes;
+    final credited = summary != null && summary.count > 0 && summary.net != null;
+    // Seule la part déduite réduit le total à encaisser.
+    final totalCents = credited ? summary.net! + summary.refund : euroCents(order.totalAmount ?? 0);
+    final paidCents = euroCents(paid);
+    final OrderPaymentKind kind = paidCents == totalCents
         ? OrderPaymentKind.paid
         : paid == 0
             ? OrderPaymentKind.unpaid
             : OrderPaymentKind.gap;
-    return OrderPaymentStatus._(kind, paid, total);
+    return OrderPaymentStatus._(kind, paidCents / 100, totalCents / 100, credited);
   }
 
   num get gap => paid - total;
@@ -402,7 +408,7 @@ class OrderPaymentStatus {
 
   /// « Payée », « Non payée », « Écart +25,00 € ».
   String get label => switch (kind) {
-        OrderPaymentKind.paid => 'Payée',
+        OrderPaymentKind.paid => credited ? 'Soldée' : 'Payée',
         OrderPaymentKind.unpaid => 'Non payée',
         OrderPaymentKind.gap => 'Écart $_signedGap',
       };

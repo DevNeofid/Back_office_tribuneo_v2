@@ -1,3 +1,5 @@
+import '../../domain/repositories/credit_note_repository.dart';
+import '../widgets/orders/credit_note_history.dart';
 import 'package:back_office_tribuneo_v2/presentation/widgets/tribuneo_loader.dart';
 import 'dart:async';
 
@@ -20,7 +22,8 @@ import 'package:back_office_tribuneo_v2/presentation/widgets/loading.dart';
 /// Documents : factures des commandes et factures de frais de gestion, page par
 /// page (10 par page). Chaque onglet garde sa page.
 class DocumentsContentView extends StatefulWidget {
-  const DocumentsContentView({Key? key}) : super(key: key);
+  final CreditNoteRepository? creditNotes;
+  const DocumentsContentView({super.key, this.creditNotes});
 
   @override
   State<DocumentsContentView> createState() => _DocumentsContentViewState();
@@ -73,10 +76,13 @@ class _DocumentsContentViewState extends State<DocumentsContentView> {
   }
 
   void _selectTab(int index) {
+    _searchDebounce?.cancel();
     setState(() {
       _selectedButtonIndex = index;
       _searchOffset = 0;
+      _query = _searchController.text.trim();
     });
+    if (index == 2) return;
     final _InvoicePage page = _pages[index];
     if (!page.loaded && !page.isLoading) _loadPage(page, 0);
     if (_searching) _ensureAllLoaded(page);
@@ -214,7 +220,8 @@ class _DocumentsContentViewState extends State<DocumentsContentView> {
 
   @override
   Widget build(BuildContext context) {
-    final _InvoicePage page = _pages[_selectedButtonIndex];
+    final bool showCredits = _selectedButtonIndex == 2;
+    final _InvoicePage page = _pages[showCredits ? 0 : _selectedButtonIndex];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -227,6 +234,7 @@ class _DocumentsContentViewState extends State<DocumentsContentView> {
               height: 40,
               segments: const [
                 ArcSegment(0, 'Factures'),
+                ArcSegment(2, 'Avoirs'),
                 ArcSegment(1, 'Frais de gestion'),
               ],
               selected: _selectedButtonIndex,
@@ -234,7 +242,10 @@ class _DocumentsContentViewState extends State<DocumentsContentView> {
             ),
           ],
         ),
-        ArcTableCard(
+        if (showCredits)
+          ArcTableCard(child: CreditNoteHistory(
+              onDownload: downloadCreditPdf, service: widget.creditNotes))
+        else ArcTableCard(
           toolbar: Align(
             alignment: Alignment.centerLeft,
             child: ArcSearchField(
@@ -380,8 +391,14 @@ class _DocumentsContentViewState extends State<DocumentsContentView> {
         if (fees)
           DataCell(SelectableText(invoice.transactionNumber ?? '',
               style: ArcText.data())),
-        DataCell(SelectableText(invoice.invoiceNumber ?? '',
-            style: ArcText.data(color: kNavy900, fontWeight: FontWeight.w500))),
+        DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+          SelectableText(invoice.invoiceNumber ?? '',
+              style: ArcText.data(color: kNavy900, fontWeight: FontWeight.w500)),
+          if (!fees && (invoice.creditedAmount ?? 0) > 0) ...[
+            const SizedBox(width: 8),
+            ArcPill('Avoirs −${formatEuro(invoice.creditedAmount)}'),
+          ],
+        ])),
         DataCell(name.isEmpty
             ? const SizedBox.shrink()
             : Row(mainAxisSize: MainAxisSize.min, children: [

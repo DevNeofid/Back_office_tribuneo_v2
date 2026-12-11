@@ -406,6 +406,9 @@ class OrderRepository extends BaseRepository {
     if (request.statusCode == 200) {
       return true;
     }
+    if (apiErrorCode(decodeApiError(request.data)) == 'ORDER_INVOICED') {
+      _throwOrderError(request, 'Cette commande est facturée.');
+    }
     return false;
   }
 
@@ -601,22 +604,12 @@ class OrderRepository extends BaseRepository {
   Future<List<PaymentModel>> getPayments(int idOrder) async {
     String suffixe = 'payment';
     String tenant = await getTenantForCurrentNetwork();
-    List<PaymentModel> payments = [];
-    try {
-      dynamic response =
-          await _remoteData.get(suffixe, id: idOrder, overrideTenant: tenant);
-      if (response.statusCode == 200) {
-        response = response.data['data'];
-        for (var payment in response) {
-          payments.add(PaymentModel.fromJson(payment as Map<String, dynamic>));
-        }
-      } else {
-        payments = [];
-      }
-    } catch (e) {
-      payments = [];
+    final response = await _remoteData.get(suffixe, id: idOrder, overrideTenant: tenant);
+    if (response.statusCode != 200) {
+      _throwOrderError(response, 'Impossible de charger les paiements.');
     }
-    return payments;
+    return (response.data['data'] as List).cast<Map<String, dynamic>>()
+        .map(PaymentModel.fromJson).toList();
   }
 
   /// Enregistre un paiement et retourne le paiement tel que l'API l'a enregistré
@@ -682,7 +675,7 @@ class OrderRepository extends BaseRepository {
             'Contactez Neofid.';
       case 'PAYMENT_EXCEEDS_ORDER_TOTAL':
         // Même texte que le contrôle local de la vue.
-        return 'Le montant saisi dépasse le montant total de la commande.';
+        return 'Le montant saisi dépasse le reste à encaisser.';
       case 'RESOURCE_NOT_FOUND':
         return "Cette commande n'existe plus (elle a peut-être été supprimée).";
       default:

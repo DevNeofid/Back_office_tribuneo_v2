@@ -1,3 +1,4 @@
+import 'package:back_office_tribuneo_v2/domain/models/credit_note_model.dart';
 import 'package:back_office_tribuneo_v2/domain/models/order_restriction_model.dart';
 
 class OrderModel {
@@ -8,7 +9,9 @@ class OrderModel {
   int? idUrssaf;
   int? fundQuantity;
   num? totalAmount;
-  int? paid;
+  num? paid;
+  OrderCreditSummary? creditNotes;
+  bool get hasInvoice => creditNotes?.net != null;
   int? idEntity;
   String? entityName;
   List<OrderItems>? orderItems;
@@ -29,6 +32,7 @@ class OrderModel {
     this.fundQuantity,
     this.totalAmount,
     this.paid,
+    this.creditNotes,
     this.idEntity,
     this.entityName,
     this.orderItems,
@@ -47,6 +51,9 @@ class OrderModel {
         fundQuantity = json['fund_quantity'],
         totalAmount = json['total_amount'],
         paid = json['amount_paid'] ?? 0,
+        creditNotes = json['credit_notes'] is Map<String, dynamic>
+            ? OrderCreditSummary.fromJson(json['credit_notes'])
+            : null,
         idEntity = json['id_entity'],
         entityName = json['entity_name'],
         orderItems = _parseOrderItems(json['order_items']),
@@ -93,6 +100,7 @@ class OrderModel {
     data['fund_quantity'] = fundQuantity;
     data['total_amount'] = totalAmount;
     data['amount_paid'] = paid;
+    if (creditNotes != null) data['credit_notes'] = creditNotes!.toJson();
     data['id_entity'] = idEntity;
 
     if (orderItems != null) {

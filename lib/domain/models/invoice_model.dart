@@ -2,6 +2,7 @@ class InvoiceModel {
   int? id;
   String? invoiceNumber;
   num? totalAmountInvoice;
+  num? creditedAmount;
   num? totalAmountPaid;
   String? entityName;
   String? entityCode;
@@ -30,6 +31,7 @@ class InvoiceModel {
       {this.id,
       this.invoiceNumber,
       this.totalAmountInvoice,
+      this.creditedAmount,
       this.totalAmountPaid,
       this.entityName,
       this.entityCode,
@@ -58,6 +60,7 @@ class InvoiceModel {
     id = json['id'];
     invoiceNumber = json['invoice_number'];
     totalAmountInvoice = json['total_amount_invoice'];
+    creditedAmount = num.tryParse(json['credited_amount']?.toString() ?? '');
     totalAmountPaid = json['total_amount_paid'];
     entityName = json['entity_name'];
     entityCode = json['entity_code'];
@@ -95,6 +98,7 @@ class InvoiceModel {
     data['id'] = id;
     data['invoice_number'] = invoiceNumber;
     data['total_amount_invoice'] = totalAmountInvoice;
+    if (creditedAmount != null) data['credited_amount'] = creditedAmount;
     data['total_amount_paid'] = totalAmountPaid;
     data['entity_name'] = entityName;
     data['entity_code'] = entityCode;

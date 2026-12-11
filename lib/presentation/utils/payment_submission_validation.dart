@@ -5,7 +5,7 @@ enum PaymentSubmissionRefusal {
   amountNotPositive('Le montant doit être supérieur à zéro.'),
   paymentMethodMissing('Choisissez une méthode de paiement.'),
   exceedsOrderTotal(
-      'Le montant saisi dépasse le montant total de la commande.');
+      'Le montant saisi dépasse le reste à encaisser.');
 
   const PaymentSubmissionRefusal(this.message);
 
@@ -19,13 +19,14 @@ enum PaymentSubmissionRefusal {
 /// Le montant doit être lisible, fini et strictement positif (l'API exige
 /// `amount > 0`). Il est contrôlé avant la méthode, comme l'était sa lecture.
 ///
-/// Le plafond est inchangé : somme des paiements + montant <= total de la
-/// commande, sans arrondi ni tolérance (l'API refait le contrôle en centimes).
+/// Avec un solde actualisé, [dueCents] est le plafond en centimes.
+/// Les appels historiques conservent le contrôle sur le total de commande.
 PaymentSubmissionRefusal? submitPaymentIfAcceptable({
   required bool hasPaymentMethod,
   required num sumOfPayments,
   required String amountText,
   required num orderTotal,
+  int? dueCents,
   required void Function(double amount) send,
 }) {
   // Virgule décimale française acceptée. double.tryParse ignore les espaces de
@@ -38,8 +39,18 @@ PaymentSubmissionRefusal? submitPaymentIfAcceptable({
   }
   if (amount <= 0) return PaymentSubmissionRefusal.amountNotPositive;
   if (!hasPaymentMethod) return PaymentSubmissionRefusal.paymentMethodMissing;
-  if (!((sumOfPayments + amount) <= orderTotal)) {
-    return PaymentSubmissionRefusal.exceedsOrderTotal;
+  if (dueCents == null) {
+    if (!(sumOfPayments + amount <= orderTotal)) {
+      return PaymentSubmissionRefusal.exceedsOrderTotal;
+    }
+  } else {
+    final scaled = amount * 100;
+    if (!scaled.isFinite || scaled.round() > dueCents) {
+      return PaymentSubmissionRefusal.exceedsOrderTotal;
+    }
+    if (scaled.round() / 100 != amount) {
+      return PaymentSubmissionRefusal.invalidAmount;
+    }
   }
   send(amount);
   return null;
